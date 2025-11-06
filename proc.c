@@ -51,6 +51,12 @@ found:
   p->signal_pending = 0;
   p->pid = nextpid++;
 
+
+  p->alarm_ticks = 0;
+  p->alarm_active = 0;
+  p->sig_handlers[0] = 0;
+  p->sig_handlers[1] = 0;
+
   release(&ptable.lock);
 
   // Allocate kernel stack.
@@ -58,6 +64,10 @@ found:
     p->state = UNUSED;
     return 0;
   }
+  for(int i = 0; i < 32; i++) {
+    p->sig_handlers[i] = 0;  
+  }
+  p->sig_handlers[SIGALRM] = 1;
   sp = p->kstack + KSTACKSIZE;
 
   // Leave room for trap frame.
@@ -427,25 +437,38 @@ wakeup(void *chan)
 
 void
 alarm(int secs) {
-  cprintf("alarm did nothing\n");
+  if (secs <= 0) { return; }
+  proc->alarm_ticks = secs * 100;
+  proc->alarm_active = 1;
 }
 
 void
 signal(int signum, void (*handler)(int)) {
-  cprintf("In signal(), with number %d and handler %p\n",
-	  signum, (addr_t)handler);
+  if (signum < 0 || signum >= 32) { return; }
+
+  if      (handler == 1) { proc->sig_handlers[signum] = 1; } 
+  else if (handler == 0) { proc->sig_handlers[signum] = 0; } 
+  else {                   proc->sig_handlers[signum] = 1; }
+  
 }
 
 void
 check_signals() {
-  if (proc->killed)
-    exit();
+  if (proc->killed) exit();
 
   if(proc && proc->signal_pending) {
-    cprintf("got a signal, exiting\n");
-    exit();
+    for(int sig = 0; sig < 32; sig++) {
+      if(proc->signal_pending & (1 << sig)) {
+        if(proc->sig_handlers[sig] == 0) { proc->signal_pending &= ~(1 << sig); }
+        else {
+          proc->signal_pending &= ~(1 << sig);
+          exit();
+        }
+      }
+    }
   }
 }
+
 
 // Signal the process with the given pid and signal
 int
@@ -506,4 +529,23 @@ procdump(void)
     }
     cprintf("\n");
   }
+}
+
+void
+check_all_alarms(void)
+{
+  struct proc *p;
+
+  acquire(&ptable.lock);
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+    if(p->state != UNUSED && p->alarm_active && p->alarm_ticks > 0) {
+      p->alarm_ticks--;
+      if(p->alarm_ticks <= 0) {
+        p->signal_pending |= (1 << SIGALRM); // set the alarm bit in bitmap
+        p->alarm_active = 0;
+        if(p->state == SLEEPING) { p->state = RUNNABLE; }
+      }
+    }
+  }
+  release(&ptable.lock);
 }

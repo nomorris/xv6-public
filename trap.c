@@ -10,9 +10,11 @@
 
 // Interrupt descriptor table (shared by all CPUs).
 uint *idt;
+
 extern addr_t vectors[];  // in vectors.S: array of 256 entry pointers
 struct spinlock tickslock;
 uint ticks;
+
 
 static void
 mkgate(uint *idt, uint n, addr_t kva, uint pl)
@@ -66,6 +68,8 @@ trap(struct trapframe *tf)
     if(cpunum() == 0){
       acquire(&tickslock);
       ticks++;
+      check_all_alarms();
+
       wakeup(&ticks);
       release(&tickslock);
     }
@@ -117,6 +121,9 @@ trap(struct trapframe *tf)
   if(proc && proc->killed && (tf->cs&3) == DPL_USER)
     exit();
 
+    if (proc && ((tf->cs & 3) == DPL_USER)) check_signals();
+  
+
   // Force process to give up CPU on clock tick.
   // If interrupts were on while locks held, would need to check nlock.
   if(proc && proc->state == RUNNING && tf->trapno == T_IRQ0+IRQ_TIMER)
@@ -125,4 +132,6 @@ trap(struct trapframe *tf)
   // Check if the process has been killed since we yielded
   if(proc && proc->killed && (tf->cs&3) == DPL_USER)
     exit();
+
+
 }

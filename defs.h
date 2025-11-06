@@ -125,6 +125,8 @@ void            check_alarms(void);
 void            signal(int, void (*)(int));
 void            check_signals();
 void            fgproc();
+void            check_all_alarms();  
+
 
 // swtch.S
 void            swtch(struct context**, struct context*);

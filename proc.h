@@ -10,6 +10,8 @@ struct cpu {
   void *local;               // CPU-local storage; see seginit()
 };
 
+
+
 extern struct cpu cpus[NCPU];
 extern int ncpu;
 
@@ -63,6 +65,9 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+  int alarm_ticks; 
+  int alarm_active;
+  int sig_handlers[32];
 
   enum signal signal_pending;  
 };
