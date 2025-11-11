@@ -14,7 +14,10 @@ struct {
 
 static struct proc *initproc;
 
+void deliver_signal(struct proc *p, int signum, int handler);
+
 int nextpid = 1;
+int foreground_pid = 0;
 extern void forkret(void);
 extern void syscall_trapret(void);
 
@@ -25,6 +28,9 @@ pinit(void)
 {
   initlock(&ptable.lock, "ptable");
 }
+
+void
+fgproc(int pid) { foreground_pid = pid; }
 
 //PAGEBREAK: 32
 // Look in the process table for an UNUSED proc.
@@ -67,7 +73,6 @@ found:
   for(int i = 0; i < 32; i++) {
     p->sig_handlers[i] = 0;  
   }
-  p->sig_handlers[SIGALRM] = 1;
   sp = p->kstack + KSTACKSIZE;
 
   // Leave room for trap frame.
@@ -438,17 +443,14 @@ wakeup(void *chan)
 void
 alarm(int secs) {
   if (secs <= 0) { return; }
-  proc->alarm_ticks = secs * 100;
+  proc->alarm_ticks = secs*100 + ticks;
   proc->alarm_active = 1;
 }
 
 void
 signal(int signum, void (*handler)(int)) {
   if (signum < 0 || signum >= 32) { return; }
-
-  if      (handler == 1) { proc->sig_handlers[signum] = 1; } 
-  else if (handler == 0) { proc->sig_handlers[signum] = 0; } 
-  else {                   proc->sig_handlers[signum] = 1; }
+  proc->sig_handlers[signum] = (int)handler;
   
 }
 
@@ -459,10 +461,13 @@ check_signals() {
   if(proc && proc->signal_pending) {
     for(int sig = 0; sig < 32; sig++) {
       if(proc->signal_pending & (1 << sig)) {
-        if(proc->sig_handlers[sig] == 0) { proc->signal_pending &= ~(1 << sig); }
+        if(proc->sig_handlers[sig] == 0) {      
+          proc->signal_pending &= ~(1 << sig); exit(); }
+        else if(proc->sig_handlers[sig] == 1) { 
+          proc->signal_pending &= ~(1 << sig); }
         else {
           proc->signal_pending &= ~(1 << sig);
-          exit();
+          deliver_signal(proc, sig, proc->sig_handlers[sig]);
         }
       }
     }
@@ -539,8 +544,7 @@ check_all_alarms(void)
   acquire(&ptable.lock);
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
     if(p->state != UNUSED && p->alarm_active && p->alarm_ticks > 0) {
-      p->alarm_ticks--;
-      if(p->alarm_ticks <= 0) {
+      if(p->alarm_ticks <= ticks) {
         p->signal_pending |= (1 << SIGALRM); // set the alarm bit in bitmap
         p->alarm_active = 0;
         if(p->state == SLEEPING) { p->state = RUNNABLE; }

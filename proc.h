@@ -68,6 +68,10 @@ struct proc {
   int alarm_ticks; 
   int alarm_active;
   int sig_handlers[32];
+  struct trapframe tf_backup;
+  int signal_bool;
+  int current_signal;
+  uint64 sigret_addr;
 
   enum signal signal_pending;  
 };

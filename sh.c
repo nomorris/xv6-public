@@ -150,6 +150,8 @@ main(void)
   static char buf[100];
   int fd;
 
+  fgproc(0);
+
   // Ensure that three file descriptors are open.
   while((fd = open("console", O_RDWR)) >= 0){
     if(fd >= 3){
@@ -167,9 +169,25 @@ main(void)
         printf(2, "cannot cd %s\n", buf+3);
       continue;
     }
-    if(fork1() == 0)
-      runcmd(parsecmd(buf));
-    wait();
+
+    
+    int is_background = 0;
+    int len = strlen(buf);
+    if(len > 0 && buf[len-2] == '&' && buf[len-1] == '\n') {
+      is_background = 1;
+      buf[len-2] = '\n';
+      buf[len-1] = 0;     
+    }
+
+    int pid = fork1();
+    if(pid == 0) { runcmd(parsecmd(buf)); } 
+    else {
+      if(!is_background) {
+        fgproc(pid);
+        wait();
+        fgproc(0); 
+      } 
+    }
   }
   exit();
 }
@@ -343,6 +361,8 @@ parsecmd(char *s)
   nulterminate(cmd);
   return cmd;
 }
+
+
 
 struct cmd*
 parseline(char **ps, char *es)

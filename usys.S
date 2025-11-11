@@ -9,6 +9,15 @@
     syscall		  ;\
     ret
 
+  .globl sigret_code
+  sigret_code:
+    mov $SYS_sigret, %eax
+    int $64                   
+    ret
+
+.globl sigret_code_end  
+sigret_code_end:
+
 SYSCALL(fork)
 SYSCALL(exit)
 SYSCALL(wait)

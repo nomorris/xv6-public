@@ -26,6 +26,8 @@ static struct {
   int locking;
 } cons;
 
+extern int foreground_pid;
+
 static char digits[] = "0123456789abcdef";
 
   static void
@@ -233,6 +235,11 @@ consoleintr(int (*getc)(void))
         consputc(BACKSPACE);
       }
       break;
+    case C('C'):  // Ctrl-C
+      if(foreground_pid > 0) {
+        kill(foreground_pid, SIGINT);
+      }
+      continue;
     default:
       if (c != 0 && input.e-input.r < INPUT_BUF) {
         c = (c == '\r') ? '\n' : c;

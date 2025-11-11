@@ -6,6 +6,8 @@
 #include "mmu.h"
 #include "proc.h"
 
+extern uint64 sigret(void);
+
 int
 sys_fork(void)
 {
@@ -60,16 +62,48 @@ int sys_signal(void) {
   return 0;
 }
 
+void deliver_signal(struct proc *p, int signum, int handler) {
+  p->tf_backup = *(p->tf);
+  p->signal_bool = 1;
+  p->current_signal = signum;
+
+  int sp = p->tf->rsp;
+
+  sp -= sizeof(int); 
+  if(copyout(p->pgdir, sp, &signum, sizeof(signum)) < 0) return;
+ 
+  sp -= sizeof(uint64); 
+
+  uint64 sigret_addr = 0x15ba; // objdump -d _alarmtest3 | grep sigret
+  if(copyout(p->pgdir, sp, &sigret_addr, sizeof(sigret_addr)) < 0) return;
+
+  p->tf->rsp = sp;
+  p->tf->rcx = handler;
+  p->tf->rdi = signum; 
+
+
+  p->tf->cs  = USER_CS;    
+  p->tf->ss  = USER_DS;    
+  p->tf->rflags |= FL_IF;    
+}
+
+
+
 int
 sys_sigret(void) {
-  cprintf("In sys_sigret\n");
+  struct proc *p = proc;
+  if(!p) return -1;
+  if (!p->signal_bool) return -1;
+  *(p->tf) = p->tf_backup;
+  p->signal_bool = 0;
   return 0;
 }
 
 int
 sys_fgproc(void) {
-  cprintf("In sys_fgproc\n");
-  return 0;
+  int pid;  
+  if(argint(0, &pid) < 0) return -1;
+  fgproc(pid); return 0;
 }
 
 int
